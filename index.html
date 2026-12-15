@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Čitač</title>
+<meta name="claude:search" content="A PDF read-aloud app: open a PDF, choose a page and listen to it sentence by sentence in Serbian, English or Norwegian, with translation done on the fly. An Overlap mode reads each Serbian sentence and then its Norwegian or English translation, like a bilingual audiobook. Mobile-friendly reader with a highlighted current sentence and play controls.">
+<meta name="theme-color" content="#0f3d3e">
+<meta name="description" content="Listen to Serbian PDFs in Serbian, English or Norwegian, or sentence by sentence Serbian → Norwegian.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f6f4ef; --card:#ffffff; --ink:#1d2326; --muted:#66707a; --line:#e2ded5;
+  --brand:#0f3d3e; --brand2:#1f6f6b; --accent:#e0a33a; --cur:#fff1c9; --curline:#e0a33a;
+  --tr:#1f6f6b; --danger:#b3392f;
+  --radius:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#111517; --card:#1a2023; --ink:#e8ecee; --muted:#9aa5ad; --line:#2a3337;
+    --brand:#0f3d3e; --brand2:#5fb8b1; --accent:#e9b24f; --cur:#3a3220; --curline:#e9b24f; --tr:#7fd0c8; --danger:#ef7b70; }
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  display:flex;flex-direction:column;min-height:100dvh}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+header.top{background:var(--brand);color:#fff;display:flex;align-items:center;gap:8px;
+  padding:calc(env(safe-area-inset-top) + 10px) 12px 10px;position:sticky;top:0;z-index:5}
+header.top h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650;letter-spacing:.2px}
+.iconbtn{background:transparent;border:0;color:inherit;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-size:20px}
+.iconbtn:active{background:rgba(255,255,255,.15)}
+main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:12px 12px 150px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px}
+.bigbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;border-radius:var(--radius);
+  background:var(--brand2);color:#fff;font-weight:650;font-size:17px;border:0}
+@media (prefers-color-scheme: dark){ .bigbtn{color:#0b1213} }
+.muted{color:var(--muted)}
+.small{font-size:13px}
+h2{font-size:15px;margin:18px 4px 8px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px}
+.lib-item{display:flex;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.lib-item:last-child{border-bottom:0}
+.lib-item .info{flex:1;min-width:0}
+.lib-item .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-item button.open{flex:1;text-align:left;background:none;border:0;padding:0;min-width:0}
+.del{background:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--muted);font-size:13px}
+.del.confirm{border-color:var(--danger);color:var(--danger)}
+.pagebar{display:flex;align-items:center;gap:6px;margin-bottom:10px}
+.pagebar input{width:64px;text-align:center;padding:8px 4px;border-radius:10px;border:1px solid var(--line);background:var(--card)}
+.pill{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;min-width:42px}
+.pill:active{background:var(--line)}
+.spacer{flex:1}
+.tabs{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px;gap:4px;margin-bottom:10px}
+.tabs button{flex:1;border:0;background:transparent;padding:10px;border-radius:9px;font-weight:600;color:var(--muted)}
+.tabs button.on{background:var(--brand2);color:#fff}
+@media (prefers-color-scheme: dark){ .tabs button.on{color:#0b1213} }
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;min-width:80px;border:1px solid var(--line);background:var(--card);padding:9px 8px;border-radius:10px;font-weight:600}
+.seg button.on{border-color:var(--brand2);box-shadow:inset 0 0 0 2px var(--brand2);color:var(--brand2)}
+.row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.row label{font-size:14px}
+select{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:7px 8px;max-width:100%}
+.panel{margin-bottom:10px}
+.text{padding:12px 14px;font-size:17px;line-height:1.6}
+.para{margin:0 0 14px}
+.s{border-radius:6px;padding:1px 2px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.s.cur{background:var(--cur);box-shadow:inset 3px 0 0 var(--curline)}
+.trline{display:block;margin:6px 0 8px;padding:8px 10px;border-left:3px solid var(--tr);color:var(--tr);background:color-mix(in srgb,var(--tr) 8%,transparent);border-radius:0 8px 8px 0;font-size:15px}
+.trline .lab{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;opacity:.8;display:block}
+.empty{padding:30px 10px;text-align:center}
+canvas#pageCanvas{width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:#fff;display:block;margin-bottom:10px}
+footer.player{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  padding:8px 12px calc(env(safe-area-inset-bottom) + 10px);z-index:6}
+.player .inner{max-width:760px;margin:0 auto}
+.status{font-size:13px;color:var(--muted);min-height:19px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status.warn{color:var(--danger)}
+.controls{display:flex;align-items:center;justify-content:center;gap:18px;margin-top:4px}
+.cbtn{width:54px;height:54px;border-radius:50%;border:1px solid var(--line);background:var(--card);font-size:20px;display:grid;place-items:center}
+.cbtn.play{width:68px;height:68px;background:var(--brand2);color:#fff;border:0;font-size:26px}
+@media (prefers-color-scheme: dark){ .cbtn.play{color:#0b1213} }
+.cbtn:disabled{opacity:.4}
+.where{font-size:12px;color:var(--muted);text-align:center;margin-top:2px}
+dialog{border:0;border-radius:18px;padding:0;width:min(560px,94vw);max-height:90dvh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg-head{display:flex;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card);z-index:1}
+.dlg-head h3{margin:0;flex:1;font-size:17px}
+.dlg-body{padding:6px 14px 18px}
+.set{padding:12px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set .t{font-weight:650;margin-bottom:6px}
+.set .grid{display:grid;grid-template-columns:auto 1fr auto;gap:8px 10px;align-items:center}
+.set input[type=range]{width:100%}
+.check{display:flex;gap:10px;align-items:flex-start;margin:8px 0}
+.check input{width:20px;height:20px;margin-top:2px;flex:none}
+.note{font-size:13px;color:var(--muted);margin-top:6px}
+.hidden{display:none !important}
+.drop-hint{border:2px dashed var(--line);border-radius:var(--radius);padding:18px;text-align:center;margin-top:10px}
+.badge{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--line);color:var(--muted);margin-left:6px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header class="top">
+  <button class="iconbtn hidden" id="backBtn" aria-label="Back to library">←</button>
+  <h1 id="title">PDF Čitač</h1>
+  <button class="iconbtn" id="settingsBtn" aria-label="Settings">⚙︎</button>
+</header>
+
+<main>
+  <!-- LIBRARY -->
+  <section id="libraryView">
+    <label class="bigbtn" for="fileInput">📄 Open a PDF</label>
+    <input type="file" id="fileInput" accept="application/pdf,.pdf" class="hidden">
+    <p class="muted small" style="margin:10px 4px 0">The PDF stays on this phone (saved in the app), so next time you can continue where you stopped. Serbian in Latin or Cyrillic both work.</p>
+    <h2>Your PDFs</h2>
+    <div class="card" id="libList" style="padding:0"></div>
+  </section>
+
+  <!-- READER -->
+  <section id="readerView" class="hidden">
+    <div class="pagebar">
+      <button class="pill" id="pgPrev" aria-label="Previous page">◀</button>
+      <span class="small muted">Page</span>
+      <input type="number" id="pgInput" min="1" inputmode="numeric" aria-label="Page number">
+      <span class="small muted" id="pgTotal">/ 1</span>
+      <button class="pill" id="pgNext" aria-label="Next page">▶</button>
+      <span class="spacer"></span>
+      <button class="pill" id="imgToggle" title="Show the PDF page">🖼 Page</button>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button id="tabListen" class="on" role="tab">Listen</button>
+      <button id="tabOverlap" role="tab">Overlap</button>
+    </div>
+
+    <div class="card panel" id="panelListen">
+      <div class="small muted" style="margin-bottom:6px">Read the PDF in:</div>
+      <div class="seg" id="listenLang">
+        <button data-l="sr" class="on">Srpski</button>
+        <button data-l="en">English</button>
+        <button data-l="no">Norsk</button>
+      </div>
+      <div class="row" id="srShowRow">
+        <label for="srShow">Show translation under the sentence:</label>
+        <select id="srShow"><option value="">Off</option><option value="en">English</option><option value="no">Norsk</option></select>
+      </div>
+    </div>
+
+    <div class="card panel hidden" id="panelOverlap">
+      <div class="small muted" style="margin-bottom:6px">Each sentence in Serbian, then translated into:</div>
+      <div class="seg" id="overlapLang">
+        <button data-l="no" class="on">Norsk</button>
+        <button data-l="en">English</button>
+      </div>
+      <div class="row">
+        <label for="overlapOrder">Order:</label>
+        <select id="overlapOrder">
+          <option value="src-first">Serbian first, then translation</option>
+          <option value="tr-first">Translation first, then Serbian</option>
+        </select>
+      </div>
+    </div>
+
+    <canvas id="pageCanvas" class="hidden"></canvas>
+    <div class="card text" id="textBox"></div>
+  </section>
+</main>
+
+<footer class="player hidden" id="player">
+  <div class="inner">
+    <div class="status" id="status"></div>
+    <div class="controls">
+      <button class="cbtn" id="prevBtn" aria-label="Previous sentence">⏮</button>
+      <button class="cbtn play" id="playBtn" aria-label="Play">▶</button>
+      <button class="cbtn" id="nextBtn" aria-label="Next sentence">⏭</button>
+    </div>
+    <div class="where" id="where"></div>
+  </div>
+</footer>
+
+<dialog id="settingsDlg">
+  <div class="dlg-head"><h3>Settings</h3><button class="iconbtn" id="closeSettings" style="color:var(--ink)" aria-label="Close">✕</button></div>
+  <div class="dlg-body">
+    <div class="set">
+      <div class="t">Voices and speed</div>
+      <div id="voiceRows"></div>
+      <div class="note">“Auto” uses a phone voice for that language if there is one, otherwise the Google online voice. For Serbian, Android often has no Serbian voice; then Auto tries a Bosnian or Croatian voice, and after that the online voice. To add voices on Android: Settings → Accessibility → Text-to-speech output → Preferred engine: <b>Speech Recognition &amp; Synthesis from Google</b> → ⚙︎ → Install voice data.</div>
+    </div>
+    <div class="set">
+      <div class="t">Pauses</div>
+      <div class="grid">
+        <span class="small">Between sentences</span><input type="range" id="pauseMs" min="0" max="3000" step="100"><span class="small" id="pauseMsV"></span>
+        <span class="small">Overlap: before the translation</span><input type="range" id="gapMs" min="0" max="3000" step="100"><span class="small" id="gapMsV"></span>
+      </div>
+    </div>
+    <div class="set">
+      <div class="t">Reading</div>
+      <label class="check"><input type="checkbox" id="autoNext"><span>Continue to the next page automatically</span></label>
+      <label class="check"><input type="checkbox" id="articleOnly"><span>Read only the main text<br><span class="muted small">Skips captions, pull quotes, small labels and page headers/footers (anything not in the normal text size). Big headlines are still read. Turn off if text is missing.</span></span></label>
+      <label class="check"><input type="checkbox" id="skipNums"><span>Skip page numbers (lines with only a number)</span></label>
+      <label class="check"><input type="checkbox" id="wake"><span>Keep the screen on while reading<br><span class="muted small">Android stops phone voices when the screen turns off, so this is on by default.</span></span></label>
+    </div>
+    <div class="set">
+      <div class="t">Translation</div>
+      <select id="provider">
+        <option value="auto">Auto</option>
+        <option value="google">Google Translate (free, needs internet)</option>
+        <option value="claude">Claude (only when opened inside Claude)</option>
+      </select>
+      <div class="note" id="providerNote"></div>
+      <div class="row"><button class="pill" id="clearTr">Clear saved translations</button></div>
+    </div>
+    <div class="set">
+      <div class="note">PDF Čitač <span id="ver"></span>. Text comes from the PDF's text layer. A scanned PDF (only pictures of pages) has no text to read.</div>
+    </div>
+  </div>
+</dialog>
+
+<script type="module">
+const VERSION = 'v1.0';
+const $ = s => document.querySelector(s);
+const LANGS = { sr:{name:'Srpski', bcp:'sr-RS', g:'sr'}, en:{name:'English', bcp:'en-GB', g:'en'}, no:{name:'Norsk', bcp:'nb-NO', g:'no'} };
+const TEST = { sr:'Ovo je probni glas na srpskom jeziku.', en:'This is a test of the English voice.', no:'Dette er en test av den norske stemmen.' };
+
+/* ---------------- settings ---------------- */
+const DEF = { voice:{sr:'auto',en:'auto',no:'auto'}, rate:{sr:1,en:1,no:1}, pauseMs:500, gapMs:300,
+  autoNext:true, skipNums:true, articleOnly:true, wake:true, provider:'auto', mode:'listen', listenLang:'sr', srShow:'', overlapLang:'no', overlapOrder:'src-first', showImg:false };
+let SET;
+function loadSettings(){
+  try{ SET = Object.assign(structuredClone(DEF), JSON.parse(localStorage.getItem('pdfcitac.settings')||'{}')); }catch{ SET = structuredClone(DEF); }
+  SET.voice = Object.assign({}, DEF.voice, SET.voice); SET.rate = Object.assign({}, DEF.rate, SET.rate);
+}
+function saveSettings(){ try{ localStorage.setItem('pdfcitac.settings', JSON.stringify(SET)); }catch{} }
+loadSettings();
+
+/* ---------------- IndexedDB ---------------- */
+let dbp = null;
+function db(){
+  if(dbp) return dbp;
+  dbp = new Promise((res, rej)=>{
+    const r = indexedDB.open('pdfcitac', 1);
+    r.onupgradeneeded = () => { const d = r.result;
+      d.createObjectStore('docs', {keyPath:'id'}); d.createObjectStore('files'); d.createObjectStore('tr'); d.createObjectStore('inbox'); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function idb(store, mode, fn){
+  const d = await db();
+  return new Promise((res, rej)=>{
+    const tx = d.transaction(store, mode); const st = tx.objectStore(store);
+    let out; const r = fn(st); if(r && 'onsuccess' in r) r.onsuccess = () => { out = r.result; };
+    tx.oncomplete = () => res(out); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error);
+  });
+}
+const dbGet = (s,k) => idb(s,'readonly', st => st.get(k));
+const dbPut = (s,v,k) => idb(s,'readwrite', st => k===undefined ? st.put(v) : st.put(v,k));
+const dbDel = (s,k) => idb(s,'readwrite', st => st.delete(k));
+const dbAll = s => idb(s,'readonly', st => st.getAll());
+const dbKeys = s => idb(s,'readonly', st => st.getAllKeys());
+
+/* ---------------- pdf.js ---------------- */
+let pdfjsLib = null;
+async function loadPdfJs(){
+  if(pdfjsLib) return pdfjsLib;
+  pdfjsLib = await import('./vendor/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.js', location.href).href;
+  return pdfjsLib;
+}
+
+/* ---------------- state ---------------- */
+const S = { docId:null, meta:null, pdf:null, numPages:0, page:1, idx:0, playing:false, token:0,
+  base:new Map(), finalCache:new Map(), tr:new Map() };
+
+/* ---------------- status ---------------- */
+let statusTimer = null;
+function status(msg, warn=false, ms=0){
+  const el = $('#status'); el.textContent = msg||''; el.classList.toggle('warn', !!warn);
+  clearTimeout(statusTimer); if(ms) statusTimer = setTimeout(()=>{ if(el.textContent===msg) el.textContent=''; }, ms);
+}
+
+/* ---------------- text extraction ---------------- */
+function itemsToLines(items){
+  const lines = []; let cur = null;
+  const close = () => { if(cur){ lines.push(cur); cur = null; } };
+  for(const it of items){
+    if(typeof it.str !== 'string') continue;
+    const x = it.transform[4], y = it.transform[5];
+    const h = Math.hypot(it.transform[2], it.transform[3]) || it.height || 10;
+    if(it.str.length){
+      if(cur && (Math.abs(y - cur.y) > Math.max(2, Math.min(h, cur.h) * 0.45) || x < cur.end - Math.max(h, cur.h) * 1.5 || x - cur.end > Math.max(h, cur.h) * 2.5)) close();
+      if(!cur) cur = { y, h, x, text:'', end:x, sizes:new Map() };
+      else if(!/\s$/.test(cur.text) && !/^\s/.test(it.str) && x - cur.end > Math.max(h, cur.h) * 0.8) cur.text += ' ';
+      cur.text += it.str; cur.end = Math.max(cur.end, x + (it.width || 0)); cur.h = Math.max(cur.h, h);
+      const k = Math.round(h * 10) / 10, n = it.str.replace(/\s/g,'').length;
+      if(n) cur.sizes.set(k, (cur.sizes.get(k) || 0) + n);
+    }
+    if(it.hasEOL) close();
+  }
+  close();
+  return lines.map(l => {
+    let size = 0; for(const [k] of l.sizes) if(k > size) size = k; if(!size) size = l.h;
+    return { y:l.y, x:l.x, end:l.end, h:l.h, size, text:l.text.replace(/[\s ]+/g,' ').trim() };
+  }).filter(l => l.text);
+}
+// small caps often come out as "kaPlara" / "ŽivKov" – lower-case capitals that sit inside a lower-case word
+function fixCase(t){
+  for(let i=0;i<12;i++){ const n = t.replace(/(?<=\p{Ll})\p{Lu}/gu, c => c.toLowerCase()); if(n === t) break; t = n; }
+  return t;
+}
+const PAGE_NUM = /^([-–—\s]*\d{1,4}[-–—\s]*|(strana|str\.|page|side|страна|стр\.)\s*\d{1,4}(\s*(od|of|av|од)\s*\d{1,4})?)$/i;
+const ENDP = /[.!?…:]["»”’'\)\]]*$/;
+const median = a => { if(!a.length) return 0; const b = [...a].sort((x,y)=>x-y); return b[Math.floor(b.length/2)]; };
+function linesToParas(lines, body){
+  lines = lines.map(l => ({...l, text: fixCase(l.text).replace(/([.!?…"“”»])\s+\p{L}$/u, '$1')}));
+  if(SET.skipNums) lines = lines.filter(l => !PAGE_NUM.test(l.text));
+  if(SET.articleOnly && body){
+    const isBody = l => l.size / body > 0.93 && l.size / body < 1.06;
+    const isHead = l => l.size / body >= 1.35;
+    const drops = lines.filter(l => isHead(l) && l.text.replace(/\s/g,'').length <= 2 && /\p{L}/u.test(l.text));
+    lines = lines.filter(l => (isBody(l) || isHead(l)) && !drops.includes(l));
+    for(const d of drops){
+      const c = lines.filter(l => isBody(l) && /^\p{Ll}/u.test(l.text) && l.x > d.x + d.size * 0.25 && l.y >= d.y - body && l.y <= d.y + d.size * 1.2);
+      c.sort((a,b) => b.y - a.y);
+      if(c[0]) c[0].text = d.text.trim() + c[0].text;
+    }
+    // headlines first (magazines often place them after the article text in the file)
+    const heads = lines.filter(isHead).sort((a,b) => b.y - a.y);
+    lines = [...heads, ...lines.filter(l => !isHead(l))];
+  }
+  if(!lines.length) return [];
+  const gaps = [], widths = [];
+  for(let i=1;i<lines.length;i++){ const g = lines[i-1].y - lines[i].y; if(g > 0 && Math.abs(lines[i].size - lines[i-1].size) < 0.5) gaps.push(g); }
+  for(const l of lines) widths.push(l.end - l.x);
+  const typical = median(gaps) || 14, fullW = Math.max(...widths) > 0 ? median(widths.filter(w => w > median(widths) * 0.8)) || median(widths) : 0;
+  const paras = []; let cur = lines[0].text;
+  const capital = t => t.replace(/^([„“"«(\s]*)(\p{Ll})/u, (m, a, c) => a + c.toUpperCase());
+  for(let i=1;i<lines.length;i++){
+    const prev = lines[i-1], l = lines[i]; const g = prev.y - l.y;
+    const pw = prev.end - prev.x;
+    const narrow = fullW ? pw < fullW * 0.72 : prev.text.length < 40;
+    const ended = ENDP.test(prev.text);
+    const sizeChange = Math.abs(l.size - prev.size) > Math.max(prev.size, l.size) * 0.15;
+    let brk;
+    const scale = Math.max(1, l.size / (body || l.size));
+    if(sizeChange) brk = true;
+    else if(!ended && /^\p{Ll}/u.test(l.text)) brk = false;      // sentence clearly goes on (next column, below a photo…)
+    else if(g < -typical * 0.5) brk = ended;                      // jump up = next column: continue unless the sentence ended
+    else brk = g > typical * scale * 1.45 || (narrow && ended) ||
+      (fullW && pw < fullW * 0.5 && !/[,;\-–]$/.test(prev.text) && /^[\p{Lu}\d„“"«]/u.test(l.text));
+    if(brk){ paras.push(cur); cur = (ended || sizeChange) ? capital(l.text) : l.text; }
+    else cur = joinLine(cur, l.text);
+  }
+  paras.push(cur);
+  return paras;
+}
+function joinLine(a, b){
+  if(/\p{L}\s?[-­]$/u.test(a) && /^\p{Ll}/u.test(b)) return a.replace(/\s?[-­]$/, '') + b;
+  return a + ' ' + b;
+}
+// the usual text size of the document (the article text), so headlines, captions and pull quotes can be skipped
+async function bodySize(){
+  if(S.body !== undefined) return S.body;
+  if(!S.bodyP) S.bodyP = (async () => {
+    const n = S.numPages, pick = new Set();
+    const k = Math.min(n, 10); for(let i=0;i<k;i++) pick.add(1 + Math.round(i * (n - 1) / Math.max(1, k - 1)));
+    const count = new Map();
+    for(const p of pick){
+      try{
+        const tc = await (await S.pdf.getPage(p)).getTextContent();
+        for(const it of tc.items){ if(!it.str) continue; const h = Math.round((Math.hypot(it.transform[2], it.transform[3]) || it.height || 0) * 10) / 10; count.set(h, (count.get(h) || 0) + it.str.replace(/\s/g,'').length); }
+      }catch{}
+    }
+    let best = 0, size = 0; for(const [h,c] of count) if(c > best){ best = c; size = h; }
+    S.body = size || 0; return S.body;
+  })();
+  return S.bodyP;
+}
+const ABBR = new Set(('dr mr prof g gđa gđica gosp sv st br str tj npr god ul tzv dipl ing vol fig engl lat tel jan feb avg sept okt nov dec' +
+  ' др мр проф г гђа гђица госп св бр стр тј нпр год ул тзв дипл инж енгл лат тел јан феб авг септ окт нов дец' +
+  ' mrs ms jr vs e.g i.e pp ca bl f m ff kap kapt pok').split(/\s+/));
+function splitSentences(text){
+  const out = []; let start = 0; const re = /([.!?…]+)(["»”’'\)\]]*)(\s+)/g; let m;
+  while((m = re.exec(text))){
+    const endP = m.index + m[1].length + m[2].length;
+    const next = text.charAt(m.index + m[0].length);
+    if(!next) break;
+    if(!/[\p{Lu}\d"„“«(\[–—-]/u.test(next)) continue;
+    if(m[1] === '.' && !m[2]){
+      const w = (text.slice(start, m.index).match(/([\p{L}]+)$/u) || [])[1] || '';
+      if(w && (ABBR.has(w.toLowerCase()) || (w.length === 1 && /\p{Lu}/u.test(w)))) continue;
+    }
+    out.push(text.slice(start, endP).trim()); start = m.index + m[0].length;
+  }
+  const rest = text.slice(start).trim(); if(rest) out.push(rest);
+  // merge tiny fragments like "1." into the next one
+  const res = [];
+  for(const s of out){
+    if(!/[\p{L}\d]/u.test(s)) { if(res.length) res[res.length-1] += ' ' + s; continue; }
+    if(res.length && res[res.length-1].length <= 3) res[res.length-1] += ' ' + s; else res.push(s);
+  }
+  return res;
+}
+async function baseSents(n){
+  if(S.base.has(n)) return S.base.get(n);
+  const p = (async () => {
+    const page = await S.pdf.getPage(n);
+    const tc = await page.getTextContent();
+    const paras = linesToParas(itemsToLines(tc.items), await bodySize());
+    const out = [];
+    for(const para of paras){ splitSentences(para).forEach((t,i) => out.push({t, np: i===0})); }
+    return out;
+  })();
+  S.base.set(n, p);
+  return p;
+}
+async function continues(n){
+  if(n < 1 || n >= S.numPages) return false;
+  const a = await baseSents(n), b = await baseSents(n+1);
+  if(!a.length || !b.length) return false;
+  const last = a[a.length-1].t, first = b[0].t;
+  return !ENDP.test(last) && /^\p{Ll}/u.test(first);
+}
+// sentences of page n, with sentences that run over a page break kept whole on the page where they start
+async function getSents(n){
+  if(S.finalCache.has(n)) return S.finalCache.get(n);
+  const p = (async () => {
+    const out = (await baseSents(n)).map(o => ({...o}));
+    if(await continues(n)){
+      const nxt = (await baseSents(n+1))[0].t; const last = out[out.length-1];
+      last.t = joinLine(last.t, nxt);
+    }
+    if(await continues(n-1)) out.shift();
+    return out;
+  })();
+  S.finalCache.set(n, p);
+  return p;
+}
+
+/* ---------------- translation ---------------- */
+let claudeSample = null; let claudeReady = false;
+(async () => {
+  try{ if(window.claude && typeof window.claude.use === 'function'){ claudeSample = await window.claude.use('sample'); } }catch{ claudeSample = null; }
+  claudeReady = true; updateProviderNote();
+})();
+function provider(){
+  if(SET.provider === 'claude') return claudeSample ? 'claude' : 'google';
+  if(SET.provider === 'google') return 'google';
+  return claudeSample ? 'claude' : 'google';
+}
+function updateProviderNote(){
+  const el = $('#providerNote'); if(!el) return;
+  el.textContent = claudeSample ? 'Opened inside Claude: Auto translates with Claude (a whole page at a time).'
+    : 'Auto uses Google Translate. Claude translation works only when the app is opened inside Claude.';
+}
+async function trStore(page, lang){
+  const key = `${S.docId}|${page}|${lang}`;
+  if(!S.tr.has(key)){
+    let arr = null; try{ arr = await dbGet('tr', key); }catch{}
+    if(!S.tr.has(key)) S.tr.set(key, {arr: arr || [], key, pending:new Map(), pagePromise:null});
+  }
+  return S.tr.get(key);
+}
+let saveTrTimer = new Map();
+function saveTr(st){
+  clearTimeout(saveTrTimer.get(st.key));
+  saveTrTimer.set(st.key, setTimeout(()=>{ dbPut('tr', st.arr, st.key).catch(()=>{}); }, 800));
+}
+function chunkText(text, max){
+  if(text.length <= max) return [text];
+  const parts = []; let rest = text;
+  while(rest.length > max){
+    let cut = -1;
+    for(const re of [/[,;:–—)]\s/g, /\s/g]){
+      let m; re.lastIndex = 0;
+      while((m = re.exec(rest)) && m.index < max) cut = m.index + 1;
+      if(cut > max * 0.35) break; else cut = -1;
+    }
+    if(cut < 1) cut = max;
+    parts.push(rest.slice(0, cut).trim()); rest = rest.slice(cut).trim();
+  }
+  if(rest) parts.push(rest);
+  return parts;
+}
+async function googleTr(text, tl){
+  const out = [];
+  for(const part of chunkText(text, 700)){
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=sr&tl=${tl}&dt=t&q=${encodeURIComponent(part)}`;
+    const r = await fetch(url);
+    if(!r.ok) throw new Error('Google ' + r.status);
+    const j = await r.json();
+    out.push((j[0] || []).map(s => s && s[0] ? s[0] : '').join(''));
+  }
+  return out.join(' ').trim();
+}
+async function myMemoryTr(text, tl){
+  const out = [];
+  for(const part of chunkText(text, 450)){
+    const r = await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(part)}&langpair=sr|${tl === 'no' ? 'nb' : tl}`);
+    if(!r.ok) throw new Error('MyMemory ' + r.status);
+    const j = await r.json(); out.push(j?.responseData?.translatedText || '');
+  }
+  return out.join(' ').trim();
+}
+async function claudePage(page, lang, sents){
+  const target = lang === 'no' ? 'Norwegian Bokmål' : 'English';
+  const list = sents.map((s,i) => `${i+1}. ${s.t}`).join('\n');
+  const prompt = `Translate each numbered sentence from Serbian (it may be Latin or Cyrillic script) into natural ${target}. ` +
+    `The text was extracted from a PDF, so fix obvious line-break artifacts silently. Keep the meaning, do not summarise, do not merge or split items. ` +
+    `Return ONLY a JSON array of ${sents.length} strings, item i being the translation of sentence i.\n\n${list}`;
+  const v = await claudeSample.json(prompt, {modelTier:'quick'});
+  if(!Array.isArray(v) || v.length !== sents.length) throw new Error('Claude returned a different number of sentences');
+  return v.map(x => String(x ?? ''));
+}
+async function translate(page, idx, lang){
+  const st = await trStore(page, lang);
+  if(st.arr[idx]) return st.arr[idx];
+  const sents = await getSents(page);
+  if(!sents[idx]) return '';
+  if(provider() === 'claude'){
+    if(!st.pagePromise){
+      st.pagePromise = claudePage(page, lang, sents).then(v => { v.forEach((t,i) => { if(t) st.arr[i] = t; }); saveTr(st); })
+        .catch(e => { st.pagePromise = null; throw e; });
+    }
+    try{ await st.pagePromise; if(st.arr[idx]) return st.arr[idx]; }
+    catch(e){ status('Claude translation failed, using Google…', true, 4000); }
+  }
+  if(st.pending.has(idx)) return st.pending.get(idx);
+  const pr = (async () => {
+    let t;
+    try{ t = await googleTr(sents[idx].t, LANGS[lang].g); }
+    catch(e){
+      try{ t = await myMemoryTr(sents[idx].t, LANGS[lang].g); }
+      catch(e2){
+        if(claudeSample){ const v = await claudePage(page, lang, [sents[idx]]); t = v[0]; }
+        else throw new Error('Translation failed – check the internet connection.');
+      }
+    }
+    st.arr[idx] = t; saveTr(st); return t;
+  })();
+  st.pending.set(idx, pr);
+  try{ return await pr; } finally { st.pending.delete(idx); }
+}
+function prefetch(page, idx, langs){
+  for(const lang of langs){
+    for(let k=1;k<=3;k++){ translate(page, idx+k, lang).catch(()=>{}); }
+  }
+}
+
+/* ---------------- speech ---------------- */
+let voices = [];
+const FAMILY = { sr:['sr','bs','hr','sh','cnr'], en:['en'], no:['nb','no','nn'] };
+function loadVoices(){ try{ voices = speechSynthesis.getVoices() || []; }catch{ voices = []; } renderVoiceRows(); }
+if('speechSynthesis' in window){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 800); setTimeout(loadVoices, 2500); }
+function familyVoices(lang){
+  const fam = FAMILY[lang];
+  const v = voices.filter(x => fam.includes((x.lang||'').toLowerCase().split(/[-_]/)[0]));
+  const rank = x => { const p = (x.lang||'').toLowerCase().split(/[-_]/)[0]; let r = fam.indexOf(p) * 10;
+    if(lang === 'en' && /gb/i.test(x.lang)) r -= 2; if(/natural|neural|online|premium|enhanced/i.test(x.name)) r -= 1; return r; };
+  return v.sort((a,b) => rank(a) - rank(b));
+}
+function resolveVoice(lang){
+  const pref = SET.voice[lang];
+  if(pref === 'online') return {online:true};
+  if(pref && pref !== 'auto'){ const v = voices.find(x => x.voiceURI === pref || x.name === pref); if(v) return {voice:v}; }
+  const fam = familyVoices(lang);
+  if(fam.length) return {voice:fam[0]};
+  return {online:true};
+}
+const audio = new Audio(); audio.preload = 'auto';
+try{ audio.referrerPolicy = 'no-referrer'; }catch{}
+let speakAbort = null;
+function stopSpeech(){
+  if(speakAbort){ speakAbort(); speakAbort = null; }
+  try{ speechSynthesis.cancel(); }catch{}
+  try{ audio.pause(); audio.removeAttribute('src'); audio.load(); }catch{}
+}
+async function speak(text, lang, token){
+  const r = resolveVoice(lang);
+  const parts = chunkText(text, r.online ? 190 : 280);
+  for(const part of parts){
+    if(token !== S.token) throw 'stopped';
+    if(r.online) await speakOnline(part, lang, token);
+    else await speakDevice(part, r.voice, lang, token);
+  }
+}
+function speakDevice(text, voice, lang, token){
+  return new Promise((res, rej) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = voice; u.lang = voice.lang || LANGS[lang].bcp; u.rate = SET.rate[lang] || 1;
+    let done = false, started = Date.now(), seenSpeaking = false;
+    const fin = (ok) => { if(done) return; done = true; clearInterval(watch); speakAbort = null; ok ? res() : rej('stopped'); };
+    u.onend = () => fin(true);
+    u.onerror = (e) => { if(e.error === 'interrupted' || e.error === 'canceled') fin(false); else { status('Voice error: ' + e.error, true, 5000); fin(true); } };
+    speakAbort = () => fin(false);
+    // watchdog: some Android versions never fire onend
+    const est = 4000 + text.length * 110 / (u.rate || 1);
+    const watch = setInterval(() => {
+      if(token !== S.token) return fin(false);
+      if(speechSynthesis.speaking) seenSpeaking = true;
+      else if(seenSpeaking || Date.now() - started > 2500) { if(Date.now() - started > 600) fin(true); }
+      if(Date.now() - started > est * 3) fin(true);
+    }, 400);
+    try{ speechSynthesis.speak(u); }catch(e){ fin(true); }
+  });
+}
+function speakOnline(text, lang, token){
+  return new Promise((res, rej) => {
+    let done = false;
+    const fin = (ok, err) => { if(done) return; done = true; audio.onended = audio.onerror = null; speakAbort = null; ok ? res() : rej(err || 'stopped'); };
+    audio.onended = () => fin(true);
+    audio.onerror = () => { status(window.claude ? 'The online voice does not work inside Claude – use the installed app, or a phone voice (⚙︎ Settings).' : 'Online voice failed – check internet, or pick a phone voice in ⚙︎ Settings.', true, 8000); fin(false, 'online-failed'); };
+    speakAbort = () => fin(false);
+    audio.src = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${LANGS[lang].g}&q=${encodeURIComponent(text)}`;
+    audio.playbackRate = SET.rate[lang] || 1;
+    try{ audio.preservesPitch = true; }catch{}
+    audio.play().catch(e => fin(false, 'online-failed'));
+  });
+}
+const sleep = (ms, token) => new Promise(res => { const t0 = Date.now(); const iv = setInterval(() => { if(token !== S.token || Date.now() - t0 >= ms){ clearInterval(iv); res(); } }, 50); });
+
+/* ---------------- wake lock & media session ---------------- */
+let wakeLock = null;
+async function keepAwake(on){
+  try{
+    if(on && SET.wake && 'wakeLock' in navigator){ if(!wakeLock){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } }
+    else if(wakeLock){ await wakeLock.release(); wakeLock = null; }
+  }catch{}
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && S.playing) keepAwake(true); });
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play', () => play());
+    navigator.mediaSession.setActionHandler('pause', () => pause());
+    navigator.mediaSession.setActionHandler('nexttrack', () => step(1));
+    navigator.mediaSession.setActionHandler('previoustrack', () => step(-1));
+  }catch{}
+}
+
+/* ---------------- player ---------------- */
+function neededLangs(){
+  if(SET.mode === 'overlap') return [SET.overlapLang];
+  if(SET.listenLang !== 'sr') return [SET.listenLang];
+  return SET.srShow ? [SET.srShow] : [];
+}
+async function play(){
+  if(!S.pdf) return;
+  if(S.playing) return;
+  S.playing = true; const token = ++S.token;
+  updatePlayBtn(); keepAwake(true);
+  // unlock audio element on mobile within the user gesture
+  try{ if(audio.paused && !audio.src){ audio.muted = true; audio.play().catch(()=>{}).finally(()=>{ audio.muted = false; }); } }catch{}
+  try{ await loop(token); }
+  catch(e){ if(e !== 'stopped' && token === S.token){ status(String(e && e.message || e), true); } }
+  if(token === S.token){ S.playing = false; updatePlayBtn(); keepAwake(false); }
+}
+function pause(){
+  S.token++; S.playing = false; stopSpeech(); updatePlayBtn(); keepAwake(false); status('Paused', false, 2000);
+}
+async function loop(token){
+  while(token === S.token){
+    const sents = await getSents(S.page);
+    if(token !== S.token) return;
+    if(S.idx >= sents.length){
+      if(SET.autoNext && S.page < S.numPages){ S.page++; S.idx = 0; await showPage(); continue; }
+      status(S.page >= S.numPages ? 'End of the document' : 'End of the page', false, 5000);
+      S.token++; return;
+    }
+    markCurrent(); savePos();
+    const src = sents[S.idx].t; const langs = neededLangs();
+    prefetch(S.page, S.idx, langs);
+    if('mediaSession' in navigator){ try{ navigator.mediaSession.metadata = new MediaMetadata({title: src.slice(0,80), artist: S.meta?.name || 'PDF Čitač', album:`Page ${S.page}`}); }catch{} }
+    if(SET.mode === 'listen'){
+      const lang = SET.listenLang;
+      let text = src;
+      if(lang !== 'sr'){ status('Translating…'); text = await translate(S.page, S.idx, lang); if(token !== S.token) return; showTr(S.idx, lang, text); }
+      else if(SET.srShow){ const i = S.idx, pg = S.page, l = SET.srShow; translate(pg, i, l).then(t => showTr(i, l, t, pg)).catch(()=>{}); }
+      status(`Reading in ${LANGS[lang].name}`);
+      await speak(text, lang, token);
+    } else {
+      const lang = SET.overlapLang;
+      const trP = translate(S.page, S.idx, lang);
+      const i0 = S.idx, pg0 = S.page; trP.then(t => showTr(i0, lang, t, pg0)).catch(()=>{});
+      const order = SET.overlapOrder === 'tr-first' ? [['tr',lang],['src','sr']] : [['src','sr'],['tr',lang]];
+      for(let k=0;k<2;k++){
+        const [kind, l] = order[k];
+        if(k === 1) await sleep(SET.gapMs, token);
+        if(token !== S.token) return;
+        let text = src;
+        if(kind === 'tr'){ status('Translating…'); text = await trP; if(token !== S.token) return; }
+        status(kind === 'src' ? 'Srpski' : LANGS[l].name);
+        await speak(text, l, token);
+      }
+    }
+    if(token !== S.token) return;
+    await sleep(SET.pauseMs, token);
+    if(token !== S.token) return;
+    S.idx++;
+  }
+}
+async function step(dir){
+  const was = S.playing; if(was){ S.token++; stopSpeech(); S.playing = false; }
+  let sents = await getSents(S.page);
+  let i = S.idx + dir;
+  if(i < 0){
+    if(S.page > 1){ S.page--; sents = await getSents(S.page); i = Math.max(0, sents.length - 1); await showPage(); }
+    else i = 0;
+  } else if(i >= sents.length){
+    if(S.page < S.numPages){ S.page++; i = 0; await showPage(); }
+    else i = Math.max(0, sents.length - 1);
+  }
+  S.idx = i; markCurrent(); savePos();
+  if(was) play(); else updatePlayBtn();
+}
+function updatePlayBtn(){
+  const b = $('#playBtn'); b.textContent = S.playing ? '⏸' : '▶'; b.setAttribute('aria-label', S.playing ? 'Pause' : 'Play');
+}
+
+/* ---------------- rendering ---------------- */
+async function showPage(){
+  const n = S.page;
+  $('#pgInput').value = n; $('#pgTotal').textContent = '/ ' + S.numPages;
+  const box = $('#textBox'); box.textContent = '';
+  const loading = document.createElement('div'); loading.className = 'empty muted'; loading.textContent = 'Reading page…'; box.append(loading);
+  const sents = await getSents(n);
+  if(n !== S.page) return;
+  box.textContent = '';
+  if(!sents.length){
+    const e = document.createElement('div'); e.className = 'empty muted';
+    e.textContent = 'No text on this page. If the whole PDF is like this it is a scanned PDF (pictures only), which cannot be read aloud.';
+    box.append(e);
+  }
+  let p = null;
+  sents.forEach((s, i) => {
+    if(s.np || !p){ p = document.createElement('p'); p.className = 'para'; box.append(p); }
+    const span = document.createElement('span'); span.className = 's'; span.dataset.i = i; span.textContent = s.t;
+    p.append(span, document.createTextNode(' '));
+  });
+  if(S.idx >= sents.length) S.idx = Math.max(0, sents.length - 1);
+  markCurrent(false);
+  if(SET.showImg) renderImage();
+  updateWhere();
+}
+function markCurrent(scroll=true){
+  document.querySelectorAll('.s.cur').forEach(e => e.classList.remove('cur'));
+  document.querySelectorAll('.trline').forEach(e => e.remove());
+  const el = document.querySelector(`.s[data-i="${S.idx}"]`);
+  if(el){
+    el.classList.add('cur');
+    if(scroll){ const r = el.getBoundingClientRect(); if(r.top < 80 || r.bottom > innerHeight - 170) el.scrollIntoView({block:'center', behavior:'smooth'}); }
+    // show translation if we already have it
+    const langs = neededLangs();
+    if(langs.length){ const key = `${S.docId}|${S.page}|${langs[0]}`; const st = S.tr.get(key); if(st && st.arr[S.idx]) showTr(S.idx, langs[0], st.arr[S.idx], S.page); }
+  }
+  updateWhere();
+}
+function showTr(idx, lang, text, page = S.page){
+  if(page !== S.page || idx !== S.idx || !text) return;
+  const el = document.querySelector(`.s[data-i="${idx}"]`); if(!el) return;
+  document.querySelectorAll('.trline').forEach(e => e.remove());
+  const d = document.createElement('span'); d.className = 'trline';
+  const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = LANGS[lang].name;
+  d.append(lab, document.createTextNode(text));
+  el.after(d);
+}
+async function updateWhere(){
+  const sents = S.finalCache.has(S.page) ? await S.finalCache.get(S.page) : [];
+  $('#where').textContent = S.pdf ? `Page ${S.page} of ${S.numPages} · sentence ${Math.min(S.idx+1, sents.length || 1)} of ${sents.length || 0}` : '';
+}
+let renderTask = null;
+async function renderImage(){
+  const c = $('#pageCanvas'); if(!SET.showImg){ c.classList.add('hidden'); return; }
+  c.classList.remove('hidden');
+  try{
+    const page = await S.pdf.getPage(S.page);
+    const w = Math.min(760, document.querySelector('main').clientWidth - 24);
+    const vp1 = page.getViewport({scale:1}); const scale = (w / vp1.width) * Math.min(2, window.devicePixelRatio || 1);
+    const vp = page.getViewport({scale});
+    c.width = vp.width; c.height = vp.height;
+    if(renderTask){ try{ renderTask.cancel(); }catch{} }
+    renderTask = page.render({canvasContext:c.getContext('2d'), viewport:vp, canvas:c});
+    await renderTask.promise;
+  }catch(e){ if(!(e && e.name === 'RenderingCancelledException')) console.warn(e); }
+}
+
+/* ---------------- position saving ---------------- */
+let posTimer = null;
+function savePos(){
+  if(!S.meta) return;
+  S.meta.lastPage = S.page; S.meta.lastIdx = S.idx; S.meta.opened = Date.now();
+  clearTimeout(posTimer); posTimer = setTimeout(() => dbPut('docs', S.meta).catch(()=>{}), 400);
+}
+
+/* ---------------- library ---------------- */
+async function hashId(file){
+  const s = `${file.name}|${file.size}|${file.lastModified||0}`; let h = 2166136261;
+  for(let i=0;i<s.length;i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return 'd' + (h >>> 0).toString(36) + file.size.toString(36);
+}
+async function addFile(file){
+  if(!file) return;
+  if(!/pdf$/i.test(file.type) && !/\.pdf$/i.test(file.name)){ alertMsg('That is not a PDF.'); return; }
+  const id = await hashId(file);
+  let meta = await dbGet('docs', id).catch(()=>null);
+  if(!meta){
+    meta = { id, name:file.name.replace(/\.pdf$/i,''), size:file.size, added:Date.now(), opened:Date.now(), lastPage:1, lastIdx:0, numPages:0 };
+    try{ await dbPut('files', file, id); await dbPut('docs', meta); }
+    catch(e){ alertMsg('Could not save the PDF on the phone (storage full?). It will open, but not be remembered.'); return openDoc(meta, file); }
+  }
+  openDoc(meta, file);
+}
+function alertMsg(m){ status(m, true, 7000); const l = $('#libList'); if(!$('#readerView').classList.contains('hidden')) return; const d = document.createElement('div'); d.className = 'lib-item'; d.style.color = 'var(--danger)'; d.textContent = m; l.prepend(d); }
+async function renderLibrary(){
+  const list = $('#libList'); list.textContent = '';
+  let docs = []; try{ docs = await dbAll('docs'); }catch{}
+  docs.sort((a,b) => (b.opened||0) - (a.opened||0));
+  if(!docs.length){ const e = document.createElement('div'); e.className = 'empty muted'; e.textContent = 'No PDFs yet. Tap “Open a PDF” and pick one from your phone.'; list.append(e); return; }
+  for(const d of docs){
+    const row = document.createElement('div'); row.className = 'lib-item';
+    const open = document.createElement('button'); open.className = 'open';
+    const name = document.createElement('div'); name.className = 'name'; name.textContent = '📄 ' + d.name;
+    const sub = document.createElement('div'); sub.className = 'small muted';
+    sub.textContent = `${d.numPages ? d.numPages + ' pages · ' : ''}continue at page ${d.lastPage||1}, sentence ${(d.lastIdx||0)+1}`;
+    open.append(name, sub);
+    open.onclick = async () => { const f = await dbGet('files', d.id).catch(()=>null); if(!f){ alertMsg('The file is missing – open it again.'); return; } openDoc(d, f); };
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = 'Remove';
+    del.onclick = async () => {
+      if(!del.classList.contains('confirm')){ del.classList.add('confirm'); del.textContent = 'Sure?'; setTimeout(() => { del.classList.remove('confirm'); del.textContent = 'Remove'; }, 3000); return; }
+      await dbDel('docs', d.id).catch(()=>{}); await dbDel('files', d.id).catch(()=>{});
+      const keys = await dbKeys('tr').catch(()=>[]); for(const k of keys) if(String(k).startsWith(d.id + '|')) await dbDel('tr', k).catch(()=>{});
+      renderLibrary();
+    };
+    row.append(open, del); list.append(row);
+  }
+}
+async function openDoc(meta, file){
+  pause(); status('');
+  showView('reader'); $('#title').textContent = meta.name; $('#textBox').textContent = 'Opening…';
+  try{
+    const lib = await loadPdfJs();
+    const data = new Uint8Array(await file.arrayBuffer());
+    if(S.pdf){ try{ S.pdf.destroy(); }catch{} }
+    S.pdf = await lib.getDocument({data, isEvalSupported:false}).promise;
+  }catch(e){
+    $('#textBox').textContent = 'Could not open this PDF: ' + (e && e.message || e); return;
+  }
+  S.docId = meta.id; S.meta = meta; S.numPages = S.pdf.numPages; S.body = undefined; S.bodyP = null; S.base = new Map(); S.finalCache = new Map(); S.tr = new Map();
+  meta.numPages = S.numPages; meta.opened = Date.now(); dbPut('docs', meta).catch(()=>{});
+  S.page = Math.min(Math.max(1, meta.lastPage || 1), S.numPages); S.idx = meta.lastIdx || 0;
+  $('#pgInput').max = S.numPages;
+  await showPage();
+  if(S.idx > 0 || S.page > 1) status(`Continuing at page ${S.page}, sentence ${S.idx+1}. Tap any sentence to start from it.`, false, 6000);
+  else status('Tap ▶ to start, or tap a sentence to start from it.', false, 6000);
+  // detect scanned PDFs early
+  checkTextLayer();
+}
+async function checkTextLayer(){
+  const n = Math.min(S.numPages, 3); let any = false;
+  for(let i=1;i<=n;i++){ if((await baseSents(i)).length){ any = true; break; } }
+  if(!any) status('This PDF seems to be scanned (no text layer) – it cannot be read aloud.', true);
+}
+function showView(v){
+  $('#libraryView').classList.toggle('hidden', v !== 'library');
+  $('#readerView').classList.toggle('hidden', v !== 'reader');
+  $('#player').classList.toggle('hidden', v !== 'reader');
+  $('#backBtn').classList.toggle('hidden', v !== 'reader');
+  if(v === 'library'){ $('#title').textContent = 'PDF Čitač'; renderLibrary(); }
+}
+async function goPage(n){
+  n = Math.max(1, Math.min(S.numPages, parseInt(n, 10) || 1));
+  const was = S.playing; if(was) pause();
+  S.page = n; S.idx = 0; await showPage(); savePos();
+  window.scrollTo({top:0});
+  if(was) play();
+}
+
+/* ---------------- UI wiring ---------------- */
+$('#fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; addFile(f); });
+$('#backBtn').onclick = () => { pause(); showView('library'); };
+$('#playBtn').onclick = () => S.playing ? pause() : play();
+$('#prevBtn').onclick = () => step(-1);
+$('#nextBtn').onclick = () => step(1);
+$('#pgPrev').onclick = () => goPage(S.page - 1);
+$('#pgNext').onclick = () => goPage(S.page + 1);
+$('#pgInput').addEventListener('change', e => goPage(e.target.value));
+$('#pgInput').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.target.blur(); } });
+$('#textBox').addEventListener('click', e => {
+  const s = e.target.closest('.s'); if(!s) return;
+  const was = S.playing; if(was){ S.token++; stopSpeech(); S.playing = false; }
+  S.idx = +s.dataset.i; markCurrent(false); savePos();
+  if(was) play(); else { updatePlayBtn(); status('Tap ▶ to read from here', false, 3000); }
+});
+$('#imgToggle').onclick = () => { SET.showImg = !SET.showImg; saveSettings(); $('#imgToggle').classList.toggle('on', SET.showImg); renderImage(); };
+
+function setMode(m){
+  SET.mode = m; saveSettings();
+  $('#tabListen').classList.toggle('on', m === 'listen'); $('#tabOverlap').classList.toggle('on', m === 'overlap');
+  $('#panelListen').classList.toggle('hidden', m !== 'listen'); $('#panelOverlap').classList.toggle('hidden', m !== 'overlap');
+  restartIfPlaying(); markCurrent(false);
+}
+function restartIfPlaying(){ if(S.playing){ S.token++; stopSpeech(); S.playing = false; play(); } }
+$('#tabListen').onclick = () => setMode('listen');
+$('#tabOverlap').onclick = () => setMode('overlap');
+function segInit(id, key, after){
+  const el = $(id);
+  const sync = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.l === SET[key]));
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; SET[key] = b.dataset.l; saveSettings(); sync(); after && after(); restartIfPlaying(); markCurrent(false); });
+  sync();
+}
+segInit('#listenLang', 'listenLang', () => $('#srShowRow').classList.toggle('hidden', SET.listenLang !== 'sr'));
+segInit('#overlapLang', 'overlapLang');
+$('#srShowRow').classList.toggle('hidden', SET.listenLang !== 'sr');
+$('#srShow').value = SET.srShow; $('#srShow').onchange = e => { SET.srShow = e.target.value; saveSettings(); markCurrent(false); };
+$('#overlapOrder').value = SET.overlapOrder; $('#overlapOrder').onchange = e => { SET.overlapOrder = e.target.value; saveSettings(); restartIfPlaying(); };
+$('#imgToggle').classList.toggle('on', SET.showImg);
+setMode(SET.mode);
+
+/* settings dialog */
+$('#settingsBtn').onclick = () => { renderVoiceRows(); updateProviderNote(); $('#settingsDlg').showModal(); };
+$('#closeSettings').onclick = () => $('#settingsDlg').close();
+$('#settingsDlg').addEventListener('click', e => { if(e.target.id === 'settingsDlg') $('#settingsDlg').close(); });
+function renderVoiceRows(){
+  const host = $('#voiceRows'); if(!host) return;
+  if($('#settingsDlg').open && host.childElementCount) { /* keep open selects stable */ }
+  host.textContent = '';
+  for(const lang of ['sr','en','no']){
+    const wrap = document.createElement('div'); wrap.style.margin = '10px 0 14px';
+    const head = document.createElement('div'); head.className = 'small'; head.style.fontWeight = '600'; head.textContent = LANGS[lang].name;
+    const sel = document.createElement('select'); sel.style.width = '100%'; sel.style.marginTop = '4px';
+    const add = (v, t, parent = sel) => { const o = document.createElement('option'); o.value = v; o.textContent = t; parent.append(o); };
+    const fam = familyVoices(lang);
+    add('auto', 'Auto' + (fam.length ? ` (${fam[0].name})` : ' (Google online voice)'));
+    add('online', '🌐 Google online voice');
+    if(fam.length){ const g = document.createElement('optgroup'); g.label = 'Phone voices'; fam.forEach(v => add(v.voiceURI, `${v.name} – ${v.lang}`, g)); sel.append(g); }
+    const others = voices.filter(v => !fam.includes(v));
+    if(others.length){ const g = document.createElement('optgroup'); g.label = 'Other voices'; others.forEach(v => add(v.voiceURI, `${v.name} – ${v.lang}`, g)); sel.append(g); }
+    sel.value = SET.voice[lang]; if(sel.value !== SET.voice[lang]) sel.value = 'auto';
+    sel.onchange = () => { SET.voice[lang] = sel.value; saveSettings(); };
+    const g2 = document.createElement('div'); g2.className = 'grid'; g2.style.gridTemplateColumns = 'auto 1fr auto auto'; g2.style.display = 'grid'; g2.style.gap = '8px'; g2.style.alignItems = 'center'; g2.style.marginTop = '6px';
+    const sl = document.createElement('span'); sl.className = 'small'; sl.textContent = 'Speed';
+    const r = document.createElement('input'); r.type = 'range'; r.min = 0.5; r.max = 2; r.step = 0.05; r.value = SET.rate[lang];
+    const rv = document.createElement('span'); rv.className = 'small'; rv.textContent = (+SET.rate[lang]).toFixed(2) + '×';
+    r.oninput = () => { SET.rate[lang] = +r.value; rv.textContent = (+r.value).toFixed(2) + '×'; saveSettings(); };
+    const t = document.createElement('button'); t.className = 'pill'; t.textContent = '▶ Test';
+    t.onclick = async () => { const was = S.playing; if(was) pause(); const tok = ++S.token; try{ await speak(TEST[lang], lang, tok); }catch{} };
+    g2.append(sl, r, rv, t);
+    wrap.append(head, sel, g2);
+    if(lang === 'sr' && !voices.some(v => /^sr/i.test(v.lang))){
+      const n = document.createElement('div'); n.className = 'note';
+      n.textContent = fam.length ? 'No Serbian voice on this phone – Auto uses ' + fam[0].name + ' (close to Serbian). Pick “Google online voice” if it sounds wrong.' : 'No Serbian (or Bosnian/Croatian) voice on this phone – Auto uses the Google online voice.';
+      wrap.append(n);
+    }
+    host.append(wrap);
+  }
+}
+function rangeInit(id, key, fmt){
+  const r = $(id), v = $(id + 'V'); r.value = SET[key]; v.textContent = fmt(SET[key]);
+  r.oninput = () => { SET[key] = +r.value; v.textContent = fmt(+r.value); saveSettings(); };
+}
+rangeInit('#pauseMs', 'pauseMs', x => (x/1000).toFixed(1) + ' s');
+rangeInit('#gapMs', 'gapMs', x => (x/1000).toFixed(1) + ' s');
+for(const k of ['autoNext','skipNums','articleOnly','wake']){
+  const c = $('#' + k); c.checked = !!SET[k];
+  c.onchange = () => { SET[k] = c.checked; saveSettings(); if((k === 'skipNums' || k === 'articleOnly') && S.pdf){ S.base = new Map(); S.finalCache = new Map(); S.tr = new Map(); showPage(); } if(k === 'wake') keepAwake(S.playing); };
+}
+$('#provider').value = SET.provider; $('#provider').onchange = e => { SET.provider = e.target.value; saveSettings(); };
+$('#clearTr').onclick = async () => { const keys = await dbKeys('tr').catch(()=>[]); for(const k of keys) await dbDel('tr', k).catch(()=>{}); S.tr = new Map(); status('Saved translations cleared', false, 3000); };
+$('#ver').textContent = VERSION;
+
+/* drag & drop on desktop */
+document.addEventListener('dragover', e => { e.preventDefault(); });
+document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer?.files?.[0]; if(f) addFile(f); });
+
+/* ---------------- start ---------------- */
+(async () => {
+  showView('library');
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch{}
+  // a PDF shared to the app from another app (Android share sheet)
+  if(new URLSearchParams(location.search).has('shared')){
+    try{
+      const f = await dbGet('inbox', 'shared');
+      if(f){ await dbDel('inbox', 'shared'); history.replaceState(null, '', location.pathname); addFile(new File([f], f.name || 'Shared.pdf', {type:'application/pdf', lastModified: f.lastModified || Date.now()})); }
+    }catch{}
+  }
+  if('serviceWorker' in navigator && window.top === window.self && location.protocol === 'https:'){
+    try{ await navigator.serviceWorker.register('sw.js'); }catch{}
+  }
+})();
+
+// exposed for testing
+window.__pdfcitac = { S, splitSentences, linesToParas, itemsToLines, getSents, SET };
+</script>
+</body>
+</html>
